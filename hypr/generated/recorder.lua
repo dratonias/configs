@@ -5,9 +5,10 @@ HYPRRULES = {}
 HYPRRULES_WINDOW_RULE = HYPRRULES_WINDOW_RULE or hl.window_rule
 
 hl.window_rule = function(spec, ...)
+    -- No caller when the rule comes straight from hyprctl eval.
     local info = debug.getinfo(2, "Sl")
-    local source = (info.source:gsub("^@", ""))
-    table.insert(HYPRRULES, { source = source .. ":" .. info.currentline, spec = spec })
+    local source = info and (info.source:gsub("^@", "")) .. ":" .. info.currentline or "hyprctl eval"
+    table.insert(HYPRRULES, { source = source, spec = spec })
     return HYPRRULES_WINDOW_RULE(spec, ...)
 end
 
