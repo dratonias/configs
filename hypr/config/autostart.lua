@@ -109,6 +109,9 @@ hl.on("hyprland.start", function ()
         hl.exec_cmd(launchPrefix .. "spotify-launcher", { workspace = "7 silent" })
     end
 
+    -- Window rule builder, in the tray from boot so its closed-window history is complete
+    hl.exec_cmd(trayLaunchPrefix .. "/home/timo/.local/bin/hyprrules --hidden")
+
     -- Startup windows are created asynchronously, so focus ws 1 after them.
     hl.exec_cmd([[sleep 3 && hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = 1 }))']])
 end)
