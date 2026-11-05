@@ -18,6 +18,12 @@
           "kind": "bool",
           "a": "true",
           "b": ""
+        },
+        {
+          "key": "move",
+          "kind": "place",
+          "a": "top-right",
+          "b": "10"
         }
       ]
     }

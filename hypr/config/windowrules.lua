@@ -71,11 +71,19 @@ hl.window_rule({ match = { class = "^(discord)$" }, workspace = "7 silent" })
 -- transparent helper surfaces - audio device chooser, sharing toolbar/preview,
 -- notification toasts. Tiling those leaves oversized empty rectangles, and
 -- compositor blur/shadows fill their see-through margins, so the helpers
--- float, the main window keeps tiling, and floats get no decoration at all.
+-- float and floats get no decoration at all. The main "Zoom Workplace" window
+-- floats top-right via hyprrules (generated/windowrules.lua).
 local zoom = "^(zoom)$"
 
 hl.window_rule({ name = "zoom-helper-windows", match = { class = zoom }, float = true, no_blur = true, no_shadow = true })
-hl.window_rule({ name = "zoom-main-windows", match = { class = zoom, initial_title = "^(Zoom Workplace)$" }, tile = true })
+
+-- Screen sharing: the share/annotate toolbar (as_toolbar), the green share
+-- frame (cpt_frame_xcb_window) and the floating video thumbnail. Zoom tracks
+-- where it put them and re-spawns them when the compositor moves, centers or
+-- focuses them, so leave their position alone and keep them off focus.
+local zoomShare = "^(as_toolbar|annotate_toolbar|cpt_frame_xcb_window|zoom_linux_float_video_window)$"
+hl.window_rule({ name = "zoom-share-surfaces", match = { title = zoomShare }, float = true, pin = true, center = false, no_initial_focus = true, border_size = 0, no_shadow = true, no_anim = true })
+hl.window_rule({ name = "zoom-share-frame", match = { title = "^(cpt_frame_xcb_window)$" }, no_focus = true })
 
 -- Zoom's popups get unmapped the moment they lose focus, so they vanish right
 -- under the cursor when you move the mouse towards them.
@@ -124,13 +132,6 @@ local modalMatches = {
 }
 for _, m in ipairs(modalMatches) do hl.window_rule({ match = m, float = true }) end
 
--- Ignore maximize requests from all apps. You'll probably like this.
-hl.window_rule({
-    name  = "suppress-maximize-events",
-    match = { class = ".*" },
-    suppress_event = "maximize",
-})
-
 -- Fix some dragging issues with XWayland
 hl.window_rule({
     name  = "fix-xwayland-drags",
@@ -145,5 +146,70 @@ hl.window_rule({
     no_focus = true,
 })
 
--- Unity engine fixes (x11 app): drop the generic center-on-float rule so dropdown menus spawn where they're told
-hl.window_rule({ match = { class = "^(Unity|Unityhub-unity-editor.*)$", float = true }, center = false })
+-- Unity editor: XWayland. The class is "Unity", or unityhub-unity-editor-<version>
+-- (either case) when started from the Hub, so every Unity rule uses this class.
+-- Based on nnra6864/HyprlandUnityFix.
+local unity = "^([Uu]nity|[Uu]nityhub-unity-editor.*)$"
+
+-- Unity places its own dropdowns/menus: drop the generic center-on-float rule.
+hl.window_rule({ name = "unity-no-center", match = { class = unity, float = true }, center = false })
+
+-- New popups accept input right away instead of closing on the first click.
+hl.window_rule({ name = "unity-allows-input", match = { class = unity }, allows_input = true })
+
+-- Tooltips have no title and shouldn't steal focus.
+hl.window_rule({
+    name  = "unity-tooltips",
+    match = { class = unity, initial_title = "^(UnityTooltipWindow)$" },
+    allows_input = false, no_focus = true, no_initial_focus = true, focus_on_activate = false,
+})
+
+-- Selectors/pickers open at the cursor instead of wherever XWayland drops them.
+local unitySelectors = table.concat({
+    "Select.*", "Color", "HDR Color", "(HDR )?Gradient Editor.*", "Curve.*", "Save Layout", "Tile Palette",
+    "UnityEditor\\.AddComponent\\.AddComponentWindow", "UnityEditor\\.IMGUI\\.Controls\\.AdvancedDropdownWindow",
+    "UnityEditor\\.Rendering\\.FilterWindow.*", "UnityEditor\\.IconSelector", "UnityEditor\\.Searcher\\.SearcherWindow",
+    "UnityEditor\\.VFX\\.UI\\.VFXFilterWindow", "UnityEditorInternal\\.AddCurvesPopup",
+    "UnityEngine\\.InputSystem\\.Editor\\.AdvancedDropdownWindow",
+    "UnityEditor\\.PackageManager\\.UI\\.Internal\\.DropdownContainer",
+}, "|")
+hl.window_rule({
+    name  = "unity-selectors",
+    match = { class = unity, title = "^(" .. unitySelectors .. ")$" },
+    move  = { "cursor_x-(window_w*0.5)", "cursor_y-(window_h*0.5)" },
+})
+
+-- Recompiling (e.g. after a save from Neovim) pops up a floating progress bar
+-- titled like the binary, which grabs focus away from the editor you're typing
+-- in. The main window also maps with that title but is tiled and renamed later,
+-- so float = true keeps it out of this rule.
+local unityPopup = "^(unityhub-unity-editor.*)$"
+hl.window_rule({ name = "unity-progress-popup", match = { class = unity, title = unityPopup, float = true }, no_focus = true })
+
+-- Park the progress bar in the top-right corner, out of the way of the code.
+-- A move rule doesn't stick: Unity re-centers the popup itself right after it
+-- maps, so it's moved from the open event and again once Unity has had its go.
+-- Dropdowns can map with the same title, so only a window Unity put at the
+-- monitor center counts as the progress bar; a menu at the cursor is left alone.
+local function park_unity_popup(window)
+    if not window.floating or not window.class:lower():match("^unityhub%-unity%-editor")
+        or not window.title:match("^unityhub%-unity%-editor") then return end
+
+    local function park()
+        local monitor = window.monitor
+        if not window.mapped or not monitor then return end
+        -- monitor.width is in physical pixels, layout coordinates are logical
+        local mw, mh = monitor.width / monitor.scale, monitor.height / monitor.scale
+        local cx = window.at.x + window.size.x / 2 - monitor.x
+        local cy = window.at.y + window.size.y / 2 - monitor.y
+        if math.abs(cx - mw / 2) > 32 or math.abs(cy - mh / 2) > 32 then return end
+        local x = monitor.x + mw - window.size.x - 8
+        hl.dispatch(hl.dsp.window.move({ x = math.floor(x), y = monitor.y + 8, window = "address:" .. window.address }))
+    end
+
+    park()
+    for _, delay in ipairs({ 50, 200 }) do
+        hl.timer(park, { timeout = delay, type = "oneshot" })
+    end
+end
+hl.on("window.open", park_unity_popup)
