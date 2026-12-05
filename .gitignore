@@ -4,3 +4,6 @@
 *sync-conflict*
 .syncthing.*.tmp
 *.tmp
+
+# Blizzard clients write Logs/cpu.log into their working directory
+Logs/

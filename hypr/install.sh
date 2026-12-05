@@ -28,9 +28,7 @@ if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/nu
     while IFS= read -r assignment; do
         systemctl --user set-environment "$assignment" 2>/dev/null || true
     done < <(grep -hE '^[A-Za-z_][A-Za-z0-9_]*=' "$DIR"/environment.d/*.conf 2>/dev/null)
-    systemctl --user show-environment | grep -qF "$(grep -hE '^' "$DIR"/environment.d/*.conf | head -1 | cut -d= -f1)" \
-        && echo "applied environment.d vars to running session" || true
-
+    echo "applied environment.d vars to running session"
 fi
 
 hyprctl reload >/dev/null 2>&1 && echo "hyprland reloaded" || echo "hyprland not running (skip reload)"

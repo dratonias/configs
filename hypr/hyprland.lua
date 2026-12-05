@@ -21,8 +21,5 @@ require("config.workspaces")
 ok, err = pcall(require, "generated.windowrules")
 if not ok and not err:find("not found") then error(err) end
 
-
-
-
 -- For Noctalia Color templates
 require("noctalia").apply_theme()
