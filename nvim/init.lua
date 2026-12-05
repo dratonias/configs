@@ -161,6 +161,31 @@ vim.api.nvim_create_autocmd('BufReadPost', {
   end,
 })
 
+-- Files edited outside nvim (e.g. by an AI agent): 'autoread' only reloads when nvim
+-- checks, so check on focus/buffer switch/idle, then refresh the LSP semantic tokens,
+-- which otherwise keep highlighting the old text positions until the next edit.
+vim.api.nvim_create_autocmd({ 'FocusGained', 'BufEnter', 'CursorHold', 'CursorHoldI' }, {
+  desc = 'Reload files changed outside nvim',
+  group = vim.api.nvim_create_augroup('external-reload', { clear = true }),
+  callback = function()
+    if vim.fn.getcmdwintype() == '' then vim.cmd.checktime() end
+  end,
+})
+
+-- the events above only fire on interaction, so also poll once a second while idle
+vim.uv.new_timer():start(1000, 1000, vim.schedule_wrap(function()
+  if vim.fn.mode() ~= 'c' and vim.fn.getcmdwintype() == '' then vim.cmd.checktime() end
+end))
+
+vim.api.nvim_create_autocmd('FileChangedShellPost', {
+  desc = 'Refresh highlighting after an external reload',
+  group = vim.api.nvim_create_augroup('external-reload-refresh', { clear = true }),
+  callback = function(event)
+    vim.lsp.semantic_tokens.force_refresh(event.buf)
+    vim.cmd.redraw { bang = true }
+  end,
+})
+
 -- ============================================================
 -- 4. Plugins
 -- ============================================================
@@ -284,6 +309,9 @@ vim.keymap.set('x', 's', '<Plug>(nvim-surround-visual)', { desc = 'Surround add 
 -- [[ Block hints: virtual text at closing braces showing the block header ]]
 require('block-hints').setup {}
 
+-- [[ Unity: reimport on save, see lua/unity.lua and unity/code ]]
+require('unity').setup()
+
 -- [[ Treesitter ]]
 vim.pack.add { { src = gh 'nvim-treesitter/nvim-treesitter', version = 'main' } }
 
@@ -353,6 +381,21 @@ local servers = {
   clangd = {},
   ols = {},
   rust_analyzer = {},
+  -- C# / Unity: needs the .sln + .csproj files Unity generates (see lua/unity.lua)
+  -- file watching is off by default on Linux; without it roslyn never sees changes to
+  -- files that are not open in nvim (e.g. Util.cs edited elsewhere) and shows stale errors
+  roslyn_ls = {
+    capabilities = { workspace = { didChangeWatchedFiles = { dynamicRegistration = true } } },
+    on_init = function()
+      -- roslyn asks to watch dotnet dirs that don't exist here (e.g. /usr/lib/dotnet/packs);
+      -- the watcher reports each one as an error, so drop just those messages
+      local notify = vim.notify
+      vim.notify = function(message, ...)
+        if type(message) == 'string' and message:match "^inotify: Couldn't watch" then return end
+        return notify(message, ...)
+      end
+    end,
+  },
 }
 
 for name, server in pairs(servers) do

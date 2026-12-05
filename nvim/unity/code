@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Unity "External Script Editor" shim that opens files in Neovim.
+#
+# Unity's Visual Studio package (com.unity.ide.visualstudio) only accepts a
+# Linux executable whose name ends in "code" as VS Code, and only a recognised
+# editor makes Unity generate the .sln/.csproj files roslyn_ls needs. So this
+# file is named `code` and accepts the arguments Unity passes to VS Code:
+#
+#   code "<project dir>"
+#   code "<project dir>" -g "<file>":<line>:<column>
+#
+# All files open in one Neovim (listening on $sock); the first one is started in
+# a new terminal.
+set -euo pipefail
+
+sock="${XDG_RUNTIME_DIR:-/tmp}/nvim-unity.sock"
+terminal="${TERMINAL:-alacritty}"
+
+project="$1"
+file="" line=1 column=1
+if [ "${2:-}" = "-g" ]; then
+    # Line and column are the last two ':'-separated fields; the path may contain ':'
+    location="$3"
+    column="${location##*:}"; location="${location%:*}"
+    line="${location##*:}"; file="${location%:*}"
+    # Unity passes a 0-based column, cursor() wants 1-based
+    column=$((column + 1))
+fi
+
+if nvim --server "$sock" --remote-expr '1' >/dev/null 2>&1; then
+    if [ -n "$file" ]; then
+        # Vimscript single-quoted string: ' is escaped by doubling it
+        escaped="${file//\'/\'\'}"
+        nvim --server "$sock" --remote-expr \
+            "execute('drop ' .. fnameescape('$escaped') .. ' | call cursor($line, $column)')" >/dev/null
+    fi
+
+    # Focus the terminal Neovim runs in: walk up from its pid to a Hyprland client
+    clients="$(hyprctl clients -j)" || exit 0
+    pid="$(nvim --server "$sock" --remote-expr 'getpid()')"
+    while [ -n "$pid" ] && [ "$pid" -gt 1 ]; do
+        if jq -e --argjson pid "$pid" 'any(.[]; .pid == $pid)' <<<"$clients" >/dev/null; then
+            hyprctl eval "hl.dispatch(hl.dsp.focus({ window = \"pid:$pid\" }))" >/dev/null
+            break
+        fi
+        pid="$(ps -o ppid= -p "$pid" | tr -d ' ')"
+    done
+    exit 0
+fi
+
+args=(--listen "$sock")
+[ -n "$file" ] && args+=("+call cursor($line, $column)" "$file")
+cd "$project"
+setsid "$terminal" --working-directory "$project" -e nvim "${args[@]}" >/dev/null 2>&1 &
