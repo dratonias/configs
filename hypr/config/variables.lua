@@ -1,10 +1,12 @@
 -- Hyprland default apps
 
+HOME = os.getenv("HOME")
+
 TERMINAL     = "alacritty"
 FILE_MANAGER = "dolphin"
 BROWSER      = "vivaldi"
 CODE_EDITOR  = ""
-CALCULATOR   = ""
+CALCULATOR   = "kcalc"
 
 -- Named workspaces (single source of truth, shared across config files)
 GAMING_WORKSPACE = "name:G"

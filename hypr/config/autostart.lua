@@ -96,9 +96,9 @@ hl.on("hyprland.start", function ()
         -- Background / tray apps
         hl.exec_cmd(trayLaunchPrefix .. "/opt/KopiaUI/kopia-ui")
         hl.exec_cmd(trayLaunchPrefix .. "syncthingtray")
-        hl.exec_cmd("/home/timo/Sync/Repos/Mine/Scripts/linux/connect_headphones.sh")
+        hl.exec_cmd(HOME .. "/Sync/Repos/Mine/Scripts/linux/connect_headphones.sh")
         hl.exec_cmd(trayLaunchPrefix .. "arch-update --tray")
-        hl.exec_cmd(launchPrefix .. "/home/timo/.local/bin/twitch-notify")
+        hl.exec_cmd(launchPrefix .. HOME .. "/.local/bin/twitch-notify")
         hl.exec_cmd(launchPrefix .. "coolercontrol")
 
         -- Gui apps
@@ -110,7 +110,7 @@ hl.on("hyprland.start", function ()
     end
 
     -- Window rule builder, in the tray from boot so its closed-window history is complete
-    hl.exec_cmd(trayLaunchPrefix .. "/home/timo/.local/bin/hyprrules --hidden")
+    hl.exec_cmd(trayLaunchPrefix .. HOME .. "/.local/bin/hyprrules --hidden")
 
     -- Startup windows are created asynchronously, so focus ws 1 after them.
     hl.exec_cmd([[sleep 3 && hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = 1 }))']])

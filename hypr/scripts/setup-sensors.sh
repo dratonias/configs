@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enables the AMD Sensor Fusion Hub accelerometer so the laptop can auto-rotate.
-# Run with:  sudo bash /home/timo/.config/hypr/scripts/setup-sensors.sh
+# Run with:  sudo bash ~/.config/hypr/scripts/setup-sensors.sh
 # Safe to re-run.
 set -euo pipefail
 
