@@ -12,6 +12,15 @@ hl.window_rule({
     pin               = true,
 })
 
+-- Artemis/Moonlight only forward Super while keyboard capture is on, but capture
+-- would normally disable Hyprland binds. Ignore that request so the passthru
+-- submap alone decides whether binds reach the stream.
+hl.window_rule({
+    name                 = "artemis-keep-binds",
+    match                = { class = "^(com\\.moonlight_stream\\.Moonlight|com\\.artemis_desktop\\.Artemis|[Aa]rtemis|[Mm]oonlight)$" },
+    no_shortcuts_inhibit = true,
+})
+
 -- Gaming
 local gamingApps = "^(steam_app.*|gamescope)$"
 -- Battle.net runs as a Steam shortcut (class steam_app_default, content "game"),
