@@ -28,7 +28,6 @@ local enabled = true
 
 local defaults = {
   max_lines = 5000,  -- skip refresh on larger buffers
-  max_len = 50,      -- truncate header to this many chars
   highlight = 'Comment',
   exclude_filetypes = {
     'help', 'man', 'checkhealth', 'gitcommit', 'TelescopePrompt', 'TelescopeResults',
@@ -87,9 +86,17 @@ local function header_for(bufnr, start_row, start_col, end_row, end_col)
   return text == '' and nil or text
 end
 
+-- Shorten s to n display columns, ending in '…' only when it doesn't fit.
 local function truncate(s, n)
-  if #s <= n then return s end
-  return string.sub(s, 1, n - 1) .. '…'
+  if vim.fn.strdisplaywidth(s) <= n then return s end
+  if n < 1 then return '' end
+  local chars = vim.fn.strchars(s)
+  local cut = s
+  for count = chars, 0, -1 do
+    cut = vim.fn.strcharpart(s, 0, count)
+    if vim.fn.strdisplaywidth(cut) <= n - 1 then break end
+  end
+  return cut .. '…'
 end
 
 local function put(bufnr, row, text)
@@ -136,7 +143,7 @@ local function visit(bufnr, types, node, out, budget)
       -- Innermost block wins: all enclosing blocks contain the cursor row too,
       -- the deepest one is the one starting last.
       if hdr and (not out.start or srow > out.start) then
-        out.start, out.row, out.text = srow, nrow, truncate(hdr, M.opts.max_len)
+        out.start, out.row, out.text = srow, nrow, hdr
       end
     end
   end
@@ -146,15 +153,15 @@ local function visit(bufnr, types, node, out, budget)
   end
 end
 
--- Row (0-based) the cursor sits on, or nil when the buffer isn't shown in any
--- window — refresh is deferred, so the window it was scheduled from may be gone.
+-- Row (0-based) the cursor sits on and its window, or nil when the buffer isn't
+-- shown in any window — refresh is deferred, so the window it was scheduled from may be gone.
 local function cursor_row(bufnr)
   local win = vim.api.nvim_get_current_win()
   if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == bufnr then
-    return vim.api.nvim_win_get_cursor(win)[1] - 1
+    return vim.api.nvim_win_get_cursor(win)[1] - 1, win
   end
   for _, w in ipairs(vim.fn.win_findbuf(bufnr)) do
-    if vim.api.nvim_win_is_valid(w) then return vim.api.nvim_win_get_cursor(w)[1] - 1 end
+    if vim.api.nvim_win_is_valid(w) then return vim.api.nvim_win_get_cursor(w)[1] - 1, w end
   end
   return nil
 end
@@ -172,7 +179,7 @@ local function refresh(bufnr)
   local ok, parser = pcall(vim.treesitter.get_parser, bufnr)
   if not ok or not parser then return end
 
-  local row = cursor_row(bufnr)
+  local row, win = cursor_row(bufnr)
   if not row then return end
 
   vim.api.nvim_buf_clear_namespace(bufnr, M.namespace, 0, -1)
@@ -186,7 +193,13 @@ local function refresh(bufnr)
 
   local out = { cursor = row }
   visit(bufnr, typeset, roots[1]:root(), out, { n = 20000 })
-  if out.text then put(bufnr, out.row, out.text) end
+  if out.text then
+    -- space left after the line's text (eol virtual text starts one column after it)
+    local line = vim.api.nvim_buf_get_lines(bufnr, out.row, out.row + 1, false)[1] or ''
+    local text_width = vim.api.nvim_win_get_width(win) - vim.fn.getwininfo(win)[1].textoff
+    local text = truncate(out.text, text_width - vim.fn.strdisplaywidth(line) - 1)
+    if text ~= '' then put(bufnr, out.row, text) end
+  end
 end
 
 -- Debounce: only the latest scheduled refresh for a buffer runs.
@@ -223,7 +236,7 @@ function M.setup(opts)
   vim.api.nvim_set_hl(0, 'BlockHints', { link = M.opts.highlight })
   vim.keymap.set('n', '<leader>tb', M.toggle, { desc = '[T]oggle [B]lock hints' })
 
-  vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'CursorMoved', 'CursorMovedI' }, {
+  vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'CursorMoved', 'CursorMovedI', 'WinResized' }, {
     group = vim.api.nvim_create_augroup('block-hints', { clear = true }),
     desc = 'Refresh block hints after edits and cursor moves',
     callback = function(ev)
