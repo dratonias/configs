@@ -388,7 +388,10 @@ local servers = {
     capabilities = { workspace = { didChangeWatchedFiles = { dynamicRegistration = true } } },
     on_init = function()
       -- roslyn asks to watch dotnet dirs that don't exist here (e.g. /usr/lib/dotnet/packs);
-      -- the watcher reports each one as an error, so drop just those messages
+      -- the watcher reports each one as an error, so drop just those messages.
+      -- Wrap only once, on_init runs again on every server (re)start.
+      if vim.g.roslyn_notify_filtered then return end
+      vim.g.roslyn_notify_filtered = true
       local notify = vim.notify
       vim.notify = function(message, ...)
         if type(message) == 'string' and message:match "^inotify: Couldn't watch" then return end
